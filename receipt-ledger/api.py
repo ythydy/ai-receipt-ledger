@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, File, HTTPException, Query, Response, UploadFile
+from pypdfium2 import PdfiumError
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
@@ -17,6 +18,7 @@ from db import connection, initialize
 from extract import extract
 from ledger import CURRENCIES, suggest_metadata
 from ocr import recognize_with_confidence
+from pdf_invoice import read_pdf
 
 Owner = Annotated[str, Query(pattern=r"^[a-zA-Z0-9_-]{1,32}$")]
 Category = Literal["餐饮", "购物", "交通", "其他"]
@@ -133,8 +135,18 @@ def validate_image(data):
 def upload(user_id: Owner, file: Annotated[UploadFile, File()]):
     data = file.file.read(MAX_UPLOAD + 1)
     if not data or len(data) > MAX_UPLOAD:
-        raise HTTPException(422, "图片不能为空且不能超过 8 MB")
-    media_type, inference_image = validate_image(data)
+        raise HTTPException(422, "文件不能为空且不能超过 8 MB")
+    pdf_lines = []
+    if data.startswith(b"%PDF-"):
+        try:
+            pdf_lines, inference_image = read_pdf(data)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except PdfiumError as exc:
+            raise HTTPException(422, "无法打开 PDF，请检查文件是否损坏或加密") from exc
+        media_type = "application/pdf"
+    else:
+        media_type, inference_image = validate_image(data)
     receipt_id = uuid4().hex
     image_hash = sha256(data).hexdigest()
     with connection() as conn:
@@ -153,7 +165,10 @@ def upload(user_id: Owner, file: Annotated[UploadFile, File()]):
     status, text, suggestion, error = "recognized", None, {}, None
     confidence = None
     try:
-        lines, confidence = recognize_with_confidence(inference_image)
+        if pdf_lines:
+            lines = pdf_lines
+        else:
+            lines, confidence = recognize_with_confidence(inference_image)
         text = "\n".join(lines)
         if not text.strip():
             status, error = "failed", "未识别到文字，请换一张清晰图片或手动录入"
@@ -181,7 +196,10 @@ def detail(receipt_id: str, user_id: Owner):
 def image(receipt_id: str, user_id: Owner):
     with connection() as conn:
         row = owned(conn, "image, media_type", receipt_id, user_id)
-        return Response(row["image"], media_type=row["media_type"])
+    if row["media_type"] == "application/pdf":
+        _, preview = read_pdf(row["image"], preview_only=True)
+        return Response(preview, media_type="image/png")
+    return Response(row["image"], media_type=row["media_type"])
 
 
 @app.patch("/receipts/{receipt_id}")

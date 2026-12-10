@@ -83,6 +83,11 @@ def labeled_value(rows, labels, *, allow_time=False):
 
 
 def invoice_merchant(rows):
+    for row in rows:
+        # 同一行存在买方和卖方名称栏时，电子发票按左买右卖排列。
+        names = re.findall(r"名称\s*:\s*(.*?)(?=\s*名称\s*:|$)", row)
+        if len(names) == 2 and all(name.strip() for name in names):
+            return names[1].strip()
     for index, row in enumerate(rows):
         seller = re.search(r"销\s*售\s*方(?:\s*信\s*息)?", row)
         if not seller:

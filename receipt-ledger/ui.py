@@ -221,9 +221,12 @@ clipboard_box = st.components.v2.component(
 
 
 def picture_input():
-    source = st.radio("图片来源", ["上传文件", "粘贴图片"], horizontal=True, key=f"source-{owner}")
+    source = st.radio("图片来源", ["上传文件", "上传发票 PDF", "粘贴图片"], horizontal=True, key=f"source-{owner}")
+    if source == "上传发票 PDF":
+        file = st.file_uploader("选择单页发票 PDF", type=["pdf"], key=f"pdf-{owner}")
+        return (file.name, file.getvalue()) if file is not None else None
     if source == "上传文件":
-        file = st.file_uploader("上传 JPG 或 PNG", type=["jpg", "jpeg", "png"], key=f"file-{owner}")
+        file = st.file_uploader("上传 JPG、PNG 或单页发票 PDF", type=["jpg", "jpeg", "png", "pdf"], key=f"file-{owner}")
         return (file.name, file.getvalue()) if file is not None else None
 
     key = f"clipboard-{owner}"
