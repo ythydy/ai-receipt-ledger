@@ -16,8 +16,8 @@ from ledger import CURRENCIES, display_amount, export_csv
 
 # 后端地址，可用环境变量 RECEIPT_API 覆盖（见 README）
 API = os.getenv("RECEIPT_API", "http://127.0.0.1:8000")
-st.set_page_config(page_title="票据账本")
-st.title("票据账本")
+st.set_page_config(page_title="票据账本", layout="wide")
+st.sidebar.title("票据账本")
 def request(method, path, params=None, *, scoped=True, **kwargs):
     """向后端 API 发送请求，并统一处理错误。
 
@@ -82,7 +82,18 @@ def edit(row):
     receipt_id = row["id"]
     path = f"/receipts/{receipt_id}"
     # 票据原图通过后端接口获取（后端会按用户鉴权）
-    st.image(request("GET", path + "/image").content, width=420)
+    preview, fields = st.columns([4, 6], gap="large")
+    with preview:
+        with st.container(border=True):
+            st.subheader("票据原图")
+            st.image(request("GET", path + "/image").content, width="stretch")
+
+    with fields:
+        st.subheader("核对账目")
+        edit_fields(row, receipt_id, path)
+
+
+def edit_fields(row, receipt_id, path):
     if row["error"]:
         st.warning(row["error"])
     # 识别中的票据不能编辑，需要等后端处理结束
@@ -125,7 +136,7 @@ def edit(row):
         currency = st.selectbox("币种", choices, index=choices.index(default_currency),
                                 format_func=lambda value: value or "请选择币种")
         acknowledged = st.checkbox("确认此重复图片仍需单独入账") if duplicate else False
-        if st.form_submit_button("确认并保存"):
+        if st.form_submit_button("确认并保存", type="primary"):
             try:
                 # 整理成后端 Entry 模型要求的格式：
                 # 日期转为 ISO 字符串，金额由“元”字符串转换回“分”整数
@@ -244,9 +255,10 @@ def picture_input():
 try:
     owner = choose_user()
     page = st.sidebar.radio("功能", ["上传票据", "历史账目", "月度统计"])
+    st.title(page)
     if page == "上传票据":
         picture = picture_input()
-        if st.button("识别票据", disabled=picture is None):
+        if st.button("识别票据", type="primary", disabled=picture is None):
             with st.spinner("正在识别，首次运行可能需要下载模型"):
                 # 以 multipart 表单提交图片，后端同步识别后返回新票据
                 row = request("POST", "/receipts", files={"file": picture}).json()
@@ -314,8 +326,18 @@ try:
                     st.rerun()
     else:
         # 月度统计：任选一天，取该月“已确认”账目按类别汇总（金额单位：分 → 元）
-        day = st.date_input("选择月份（任意一天）", date.today(), key=f"month-{owner}")
-        month = (day or date.today()).strftime("%Y-%m")
+        today = date.today()
+        years = range(2010, 2028)
+        year_column, month_column = st.columns(2)
+        year = year_column.selectbox(
+            "年份", years, index=min(max(today.year, 2010), 2027) - 2010,
+            format_func=lambda value: f"{value}年", key=f"stats-year-{owner}",
+        )
+        selected_month = month_column.selectbox(
+            "月份", range(1, 13), index=today.month - 1,
+            format_func=lambda value: f"{value}月", key=f"stats-month-{owner}",
+        )
+        month = f"{year:04d}-{selected_month:02d}"
         stats = request("GET", "/stats/monthly", {"month": month}).json()
         if stats["categories"]:
             st.subheader(f"{month} 消费总额")
@@ -324,7 +346,15 @@ try:
                 group = codes[offset:offset + 3]
                 for column, code in zip(st.columns(len(group)), group):
                     label = "CHN" if code == "CNY" else code
-                    column.metric(f"{label} 消费总额", display_amount(stats["totals"][code]))
+                    column.metric(f"{label} 消费总额", display_amount(stats["totals"][code]), border=True)
+            chart_currency = st.selectbox("分类图表币种", codes, key=f"chart-currency-{owner}")
+            chart_rows = [
+                {"类别": row["category"], "金额": row["amount_cents"] / 100}
+                for row in stats["categories"] if row["currency"] == chart_currency
+            ]
+            st.bar_chart(chart_rows, x="类别", y="金额", horizontal=True, height=250,
+                         y_label=f"金额（{chart_currency}）")
+            st.subheader("分类明细")
             st.table([
                 {"币种": row["currency"], "类别": row["category"], "笔数": row["count"],
                  "金额": display_amount(row["amount_cents"])}
