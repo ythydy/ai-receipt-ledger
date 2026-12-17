@@ -1,0 +1,62 @@
+/Users/doki/Documents/deepseek-harness/default-workspace/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+test_metrics_row_uses_valid_denominators (test_analyze_eval.AnalyzeEvalTest.test_metrics_row_uses_valid_denominators) ... ok
+test_multi_value_special_types_are_split (test_analyze_eval.AnalyzeEvalTest.test_multi_value_special_types_are_split) ... ok
+test_note_amounts_become_integer_cents (test_analyze_eval.AnalyzeEvalTest.test_note_amounts_become_integer_cents) ... ok
+test_sample_id_uses_the_image_stem (test_analyze_eval.AnalyzeEvalTest.test_sample_id_uses_the_image_stem) ... ok
+test_concurrency_edit_isolation_restart (test_api.LedgerTest.test_concurrency_edit_isolation_restart) ... ok
+test_custom_users_history_and_monthly_currency_totals (test_api.LedgerTest.test_custom_users_history_and_monthly_currency_totals) ... ok
+test_duplicate_currency_category_confidence_and_export (test_api.LedgerTest.test_duplicate_currency_category_confidence_and_export) ... ok
+test_dates_and_amounts_are_valid (test_evaluation.DatasetIntegrityTest.test_dates_and_amounts_are_valid) ... ok
+test_labels_contain_the_expected_columns (test_evaluation.DatasetIntegrityTest.test_labels_contain_the_expected_columns) ... ok
+test_scale_and_missing_field_counts (test_evaluation.DatasetIntegrityTest.test_scale_and_missing_field_counts) ... ok
+test_special_sample_list_matches_the_table (test_evaluation.DatasetIntegrityTest.test_special_sample_list_matches_the_table) ... ok
+test_standard_list_agrees_with_the_annotation_table (test_evaluation.DatasetIntegrityTest.test_standard_list_agrees_with_the_annotation_table) ... ok
+test_unique_ticket_ids_and_image_paths (test_evaluation.DatasetIntegrityTest.test_unique_ticket_ids_and_image_paths) ... ok
+test_labels_are_derived_from_the_annotation_table (test_evaluation.EvaluationLabelsTest.test_labels_are_derived_from_the_annotation_table) ... ok
+test_missing_fields_stay_blank_and_amounts_are_integer_cents (test_evaluation.EvaluationLabelsTest.test_missing_fields_stay_blank_and_amounts_are_integer_cents) ... ok
+test_one_row_per_ticket_with_the_documented_columns (test_evaluation.EvaluationLabelsTest.test_one_row_per_ticket_with_the_documented_columns) ... ok
+test_amount_matches_to_one_cent (test_evaluation.FieldComparisonTest.test_amount_matches_to_one_cent) ... ok
+test_date_must_match_exactly_by_day (test_evaluation.FieldComparisonTest.test_date_must_match_exactly_by_day) ... ok
+test_invalid_and_fractional_cent_amounts_do_not_match (test_evaluation.FieldComparisonTest.test_invalid_and_fractional_cent_amounts_do_not_match) ... ok
+test_loose_does_not_drop_company_suffix (test_evaluation.FieldComparisonTest.test_loose_does_not_drop_company_suffix) ... ok
+test_loose_prefix_accepts_branch_name_without_parentheses (test_evaluation.FieldComparisonTest.test_loose_prefix_accepts_branch_name_without_parentheses) ... ok
+test_merchant_normalizes_space_and_width (test_evaluation.FieldComparisonTest.test_merchant_normalizes_space_and_width) ... ok
+test_missing_branch_is_not_a_strict_match_but_is_loose (test_evaluation.FieldComparisonTest.test_missing_branch_is_not_a_strict_match_but_is_loose) ... ok
+test_missing_label_is_not_applicable (test_evaluation.FieldComparisonTest.test_missing_label_is_not_applicable) ... ok
+test_load_results_ignores_blank_lines (test_evaluation.LoadResultsTest.test_load_results_ignores_blank_lines) ... ok
+test_ocr_error_counts_as_a_failed_field (test_evaluation.SummaryTest.test_ocr_error_counts_as_a_failed_field) ... ok
+test_raw_strict_and_loose_are_distinct (test_evaluation.SummaryTest.test_raw_strict_and_loose_are_distinct) ... ok
+test_summary_uses_valid_denominators_and_all_three (test_evaluation.SummaryTest.test_summary_uses_valid_denominators_and_all_three) ... ok
+test_failed_or_refunded_payment_does_not_prefill_amount (test_extract.InvoiceAndPaymentTest.test_failed_or_refunded_payment_does_not_prefill_amount) ... ok
+test_invoice_uses_seller_gross_and_issue_date (test_extract.InvoiceAndPaymentTest.test_invoice_uses_seller_gross_and_issue_date) ... ok
+test_missing_seller_or_gross_does_not_use_buyer_or_subtotal (test_extract.InvoiceAndPaymentTest.test_missing_seller_or_gross_does_not_use_buyer_or_subtotal) ... ok
+test_payment_explicit_amount_without_currency (test_extract.InvoiceAndPaymentTest.test_payment_explicit_amount_without_currency) ... ok
+test_payment_uses_debit_and_payment_time (test_extract.InvoiceAndPaymentTest.test_payment_uses_debit_and_payment_time) ... ok
+test_merchant_before_receipt_title (test_extract.ReceiptExtractionTest.test_merchant_before_receipt_title) ... ok
+test_receivable_and_header_ocr_typos (test_extract.ReceiptExtractionTest.test_receivable_and_header_ocr_typos) ... ok
+test_receivable_without_value_does_not_use_cash (test_extract.ReceiptExtractionTest.test_receivable_without_value_does_not_use_cash) ... ok
+test_amount_label_followed_by_semicolon (test_extract_regressions.OcrVariantRegressionTest.test_amount_label_followed_by_semicolon) ... ok
+test_amount_label_synonyms_and_ocr_variants (test_extract_regressions.OcrVariantRegressionTest.test_amount_label_synonyms_and_ocr_variants) ... ok
+test_buyer_marker_prevents_single_name_fallback (test_extract_regressions.OcrVariantRegressionTest.test_buyer_marker_prevents_single_name_fallback) ... ok
+test_compact_date_timestamp (test_extract_regressions.OcrVariantRegressionTest.test_compact_date_timestamp) ... ok
+test_date_concatenated_with_time (test_extract_regressions.OcrVariantRegressionTest.test_date_concatenated_with_time) ... ok
+test_decimal_comma_amount (test_extract_regressions.OcrVariantRegressionTest.test_decimal_comma_amount) ... ok
+test_electronic_payment_detail_fills_missing_receipt_total (test_extract_regressions.OcrVariantRegressionTest.test_electronic_payment_detail_fills_missing_receipt_total) ... ok
+test_english_brand_and_branch_lines_are_combined (test_extract_regressions.OcrVariantRegressionTest.test_english_brand_and_branch_lines_are_combined) ... ok
+test_invoice_amount_on_the_line_after_small_case_marker (test_extract_regressions.OcrVariantRegressionTest.test_invoice_amount_on_the_line_after_small_case_marker) ... ok
+test_invoice_single_name_line_and_ocr_currency_glyph (test_extract_regressions.OcrVariantRegressionTest.test_invoice_single_name_line_and_ocr_currency_glyph) ... ok
+test_invoice_small_case_marker_missing_small_character (test_extract_regressions.OcrVariantRegressionTest.test_invoice_small_case_marker_missing_small_character) ... ok
+test_ocr_day_with_trailing_eight (test_extract_regressions.OcrVariantRegressionTest.test_ocr_day_with_trailing_eight) ... ok
+test_payment_method_label_does_not_hide_a_normal_receipt (test_extract_regressions.OcrVariantRegressionTest.test_payment_method_label_does_not_hide_a_normal_receipt) ... ok
+test_positive_amount_after_zero_in_the_next_lines (test_extract_regressions.OcrVariantRegressionTest.test_positive_amount_after_zero_in_the_next_lines) ... ok
+test_positive_receipt_amount_does_not_lose_to_a_zero_label (test_extract_regressions.OcrVariantRegressionTest.test_positive_receipt_amount_does_not_lose_to_a_zero_label) ... ok
+test_quantity_total_is_not_used_as_money (test_extract_regressions.OcrVariantRegressionTest.test_quantity_total_is_not_used_as_money) ... ok
+test_receipt_with_invoice_footer_and_amount_with_yuan (test_extract_regressions.OcrVariantRegressionTest.test_receipt_with_invoice_footer_and_amount_with_yuan) ... ok
+test_restaurant_name_label_uses_semicolon (test_extract_regressions.OcrVariantRegressionTest.test_restaurant_name_label_uses_semicolon) ... ok
+test_short_year_date_with_time (test_extract_regressions.OcrVariantRegressionTest.test_short_year_date_with_time) ... ok
+
+----------------------------------------------------------------------
+Ran 55 tests in 0.333s
+
+OK

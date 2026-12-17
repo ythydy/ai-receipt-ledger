@@ -1,0 +1,57 @@
+需要重试 47 张
+图片预读完成 47
+已有重试结果 0
+Using CPU. Note: This module is much faster with a GPU.
+/Users/doki/Documents/deepseek-harness/default-workspace/.venv/lib/python3.12/site-packages/torch/ao/nn/quantized/dynamic/modules/rnn.py:162: UserWarning: torch.quantize_per_tensor, torch.quantize_per_channel and other quantized tensor creation functions that produce tensors with dtype torch.quint8, torch.qint8, and torch.qint32 are deprecated and will be removed in a future PyTorch release. Please see https://github.com/pytorch/pytorch/issues/184982 for more information. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/quantized/Quantizer.cpp:116.)
+  w_ih = torch.quantize_per_tensor(
+/Users/doki/Documents/deepseek-harness/default-workspace/.venv/lib/python3.12/site-packages/torch/utils/data/dataloader.py:759: UserWarning: 'pin_memory' argument is set as true but not supported on MPS now, device pinned memory won't be used.
+  super().__init__(loader)
+[25/71] ../不含隐私的示例数据/发票/发票025.jpg OK elapsed=1131.6s
+[26/71] ../不含隐私的示例数据/发票/发票026.jpg OK elapsed=1134.9s
+[27/71] ../不含隐私的示例数据/发票/发票027.jpg OK elapsed=1139.2s
+[28/71] ../不含隐私的示例数据/发票/发票028.jpg OK elapsed=1142.8s
+[29/71] ../不含隐私的示例数据/发票/发票029.jpg OK elapsed=1150.4s
+[30/71] ../不含隐私的示例数据/发票/发票030.jpg OK elapsed=1154.1s
+[31/71] ../不含隐私的示例数据/发票/发票031.jpg OK elapsed=1158.5s
+[32/71] ../不含隐私的示例数据/发票/发票032.jpg OK elapsed=1166.2s
+[33/71] ../不含隐私的示例数据/发票/发票033.jpg OK elapsed=1175.7s
+[34/71] ../不含隐私的示例数据/发票/发票034.jpg OK elapsed=1183.2s
+[35/71] ../不含隐私的示例数据/发票/发票035.jpg OK elapsed=1191.6s
+[36/71] ../不含隐私的示例数据/发票/发票036.jpg OK elapsed=1200.6s
+[37/71] ../不含隐私的示例数据/发票/发票037.jpg OK elapsed=1208.0s
+[38/71] ../不含隐私的示例数据/发票/发票038.jpg OK elapsed=1216.9s
+[39/71] ../不含隐私的示例数据/发票/发票039.jpg OK elapsed=1226.8s
+[40/71] ../不含隐私的示例数据/发票/发票040.jpg OK elapsed=1236.9s
+[41/71] ../不含隐私的示例数据/发票/发票041.jpg OK elapsed=1244.6s
+[42/71] ../不含隐私的示例数据/发票/发票042.jpg OK elapsed=1254.8s
+[43/71] ../不含隐私的示例数据/发票/发票043.jpg OK elapsed=1260.6s
+[44/71] ../不含隐私的示例数据/发票/发票044.jpg OK elapsed=1272.0s
+[45/71] ../不含隐私的示例数据/小票/小票001.jpg OK elapsed=1293.8s
+[46/71] ../不含隐私的示例数据/小票/小票002.jpg OK elapsed=1322.3s
+[47/71] ../不含隐私的示例数据/小票/小票003.jpg OK elapsed=1348.6s
+[48/71] ../不含隐私的示例数据/小票/小票004.jpg OK elapsed=1354.1s
+[49/71] ../不含隐私的示例数据/小票/小票005.jpg OK elapsed=1376.0s
+[50/71] ../不含隐私的示例数据/小票/小票006.jpg OK elapsed=1399.8s
+[51/71] ../不含隐私的示例数据/小票/小票007.jpg OK elapsed=1429.4s
+[52/71] ../不含隐私的示例数据/小票/小票008.jpg OK elapsed=1445.5s
+[53/71] ../不含隐私的示例数据/小票/小票009.jpg OK elapsed=1454.6s
+[54/71] ../不含隐私的示例数据/小票/小票010.jpg OK elapsed=1472.3s
+[55/71] ../不含隐私的示例数据/小票/小票011.jpg OK elapsed=1905.9s
+[56/71] ../不含隐私的示例数据/小票/小票012.jpg OK elapsed=1919.5s
+[57/71] ../不含隐私的示例数据/小票/小票013.jpg OK elapsed=1953.3s
+[58/71] ../不含隐私的示例数据/小票/小票014.jpg OK elapsed=1991.0s
+[59/71] ../不含隐私的示例数据/小票/小票015.jpg OK elapsed=2046.1s
+[60/71] ../不含隐私的示例数据/小票/小票016.jpg OK elapsed=2171.7s
+[61/71] ../不含隐私的示例数据/小票/小票017.jpg OK elapsed=2186.6s
+[62/71] ../不含隐私的示例数据/小票/小票018.jpg OK elapsed=2223.5s
+[63/71] ../不含隐私的示例数据/小票/小票019.jpg OK elapsed=2260.6s
+[64/71] ../不含隐私的示例数据/小票/小票020.jpg OK elapsed=2338.6s
+[65/71] ../不含隐私的示例数据/小票/小票021.jpg OK elapsed=2349.2s
+[66/71] ../不含隐私的示例数据/小票/小票022.jpg OK elapsed=2359.3s
+[67/71] ../不含隐私的示例数据/小票/小票023.jpg OK elapsed=2368.3s
+[68/71] ../不含隐私的示例数据/小票/小票024.jpg OK elapsed=2418.3s
+[69/71] ../不含隐私的示例数据/小票/小票025.jpg OK elapsed=2539.2s
+[70/71] ../不含隐私的示例数据/小票/小票026.jpg OK elapsed=2572.9s
+[71/71] ../不含隐私的示例数据/小票/小票027.jpg OK elapsed=2596.1s
+合并完成 71/71，剩余错误 0
+EXIT:0

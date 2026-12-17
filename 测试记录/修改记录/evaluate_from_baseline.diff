@@ -1,0 +1,41 @@
+--- a/receipt-ledger/evaluate.py
++++ b/receipt-ledger/evaluate.py
+@@ -3,6 +3,7 @@
+ import csv
+ import json
+ from pathlib import Path
++import sys
+ 
+ from api import validate_image
+ from extract import extract
+@@ -24,12 +25,18 @@
+         parser.error("需要至少 20 张不同图片，每张图片一行")
+     counts = dict.fromkeys(FIELDS, 0)
+     correct = dict.fromkeys(FIELDS, 0)
++    # 长任务开始前把图片读入内存，避免 OCR 运行很久之后再去读文件时
++    # 遇到本机文件提供者的瞬时超时。
++    image_data = {
++        sample["image"]: (args.labels.parent / sample["image"]).read_bytes()
++        for sample in samples
++    }
+     with args.result.open("x", encoding="utf-8") as output:
+-        for sample in samples:
++        for index, sample in enumerate(samples, 1):
+             error = None
+             lines = []
+             try:
+-                _, image = validate_image((args.labels.parent / sample["image"]).read_bytes())
++                _, image = validate_image(image_data[sample["image"]])
+                 lines = recognize(image)
+                 predicted = extract(lines)
+             except Exception as exc:
+@@ -47,6 +54,9 @@
+                 correct[field] += matched
+             output.write(json.dumps(dict(reference=sample, ocr_lines=lines, predicted=predicted,
+                                          judgments=judgments, error=error), ensure_ascii=False) + "\n")
++            output.flush()
++            print(f"[{index}/{len(samples)}] {sample['image']} "
++                  f"{'OK' if error is None else 'ERROR'}", file=sys.stderr, flush=True)
+     for field in FIELDS:
+         score = f"{correct[field] / counts[field]:.1%}" if counts[field] else "不可计算"
+         print(f"{field}: {correct[field]}/{counts[field]} ({score})，不适用 {len(samples) - counts[field]}")
