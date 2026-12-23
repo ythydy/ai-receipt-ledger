@@ -151,6 +151,12 @@ def edit_fields(row, receipt_id, path):
                 st.success("已保存，月度统计已更新")
 
 
+# 自定义 Streamlit 组件：实现「从剪贴板粘贴图片」。
+# Streamlit 原生不支持读取剪贴板，这里用 HTML + JS 写了一个文本框，
+# 监听 paste 事件，从剪贴板里取出 PNG/JPEG 文件，用 FileReader 读成 base64 DataURL
+# （形如 data:image/png;base64,...），再通过 setStateValue 交回 Python 端。
+# JS 里的 revision 计数器用来丢弃过期的异步读取：用户连续粘贴时只保留最后一次；
+# 组件卸载时返回的清理函数会移除事件监听，并把 active 置为 false 防止回调写状态。
 clipboard_box = st.components.v2.component(
     "receipt_clipboard",
     html="""
@@ -221,6 +227,14 @@ clipboard_box = st.components.v2.component(
 
 
 def picture_input():
+    """收集用户要识别的票据，统一返回 (文件名, 文件字节) 或 None。
+
+    三种来源：上传文件（JPG/PNG/PDF）、上传发票 PDF、粘贴图片。
+    粘贴来源返回的是浏览器传来的 base64 DataURL，这里要解码并再次校验：
+    - 前缀必须是 image/png 或 image/jpeg；
+    - base64 字符串长度不能超过 8 MB 对应的理论上限；
+    - 解码后的字节非空且不超过 8 MB。
+    """
     source = st.radio("图片来源", ["上传文件", "上传发票 PDF", "粘贴图片"], horizontal=True, key=f"source-{owner}")
     if source == "上传发票 PDF":
         file = st.file_uploader("选择单页发票 PDF", type=["pdf"], key=f"pdf-{owner}")
@@ -229,6 +243,7 @@ def picture_input():
         file = st.file_uploader("上传 JPG、PNG 或单页发票 PDF", type=["jpg", "jpeg", "png", "pdf"], key=f"file-{owner}")
         return (file.name, file.getvalue()) if file is not None else None
 
+    # 组件状态按用户隔离（key 里带 owner），切换用户不会看到别人的待识别图片
     key = f"clipboard-{owner}"
     state = st.session_state.get(key)
     result = clipboard_box(
@@ -255,11 +270,17 @@ def picture_input():
     return f"clipboard.{extensions[prefix]}", content
 
 
+# ---------------- 页面主体 ----------------
+# Streamlit 每次用户操作都会从头重新执行整个脚本，所以这里按 side bar 选择渲染对应页面；
+# 需要跨页面保留的状态（当前用户、最近上传的票据、筛选条件）都放在 st.session_state 中。
+# 最外层统一捕获网络异常和业务异常，避免页面出现原始 traceback。
 try:
+    # 第一步：在侧边栏选择当前用户（所有接口请求都会带上这个 user_id）
     owner = choose_user()
     page = st.sidebar.radio("功能", ["上传票据", "历史账目", "月度统计"])
     st.title(page)
     if page == "上传票据":
+        # 页面 1：选择/粘贴图片 → 点击「识别票据」提交后台 → 下方展示可编辑的识别结果
         picture = picture_input()
         if st.button("识别票据", type="primary", disabled=picture is None):
             with st.spinner("正在识别，首次运行可能需要下载模型"):
@@ -271,6 +292,7 @@ try:
         if receipt_id := st.session_state.get(f"latest-{owner}"):
             edit(request("GET", f"/receipts/{receipt_id}").json())
     elif page == "历史账目":
+        # 页面 2：按日期、类别筛选 → 表格展示 → 选择一张查看详情/编辑/删除 → 可导出 CSV
         if st.session_state.pop(f"deleted-{owner}", False):
             st.success("票据已删除")
         # 筛选条件：开始日期、结束日期、类别（“全部”表示不筛选）
@@ -350,6 +372,7 @@ try:
                 for column, code in zip(st.columns(len(group)), group):
                     label = "CHN" if code == "CNY" else code
                     column.metric(f"{label} 消费总额", display_amount(stats["totals"][code]), border=True)
+            # 后端返回的 categories 同时包含多个币种，图表一次只画一种币种
             chart_currency = st.selectbox("分类图表币种", codes, key=f"chart-currency-{owner}")
             chart_rows = [
                 {"类别": row["category"], "金额": row["amount_cents"] / 100}

@@ -1,0 +1,13 @@
+.DS_Store
+__pycache__/
+*.pyc
+
+# 本地数据库（含个人票据数据）
+receipt-ledger/data/
+
+# EasyOCR 模型权重（首次运行自动下载）
+receipt-ledger/models/
+
+# 虚拟环境
+.venv/
+receipt-ledger/.venv/
