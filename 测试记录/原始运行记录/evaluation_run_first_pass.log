@@ -1,0 +1,9 @@
+Using CPU. Note: This module is much faster with a GPU.
+/Users/doki/Documents/deepseek-harness/default-workspace/.venv/lib/python3.12/site-packages/torch/ao/nn/quantized/dynamic/modules/rnn.py:162: UserWarning: torch.quantize_per_tensor, torch.quantize_per_channel and other quantized tensor creation functions that produce tensors with dtype torch.quint8, torch.qint8, and torch.qint32 are deprecated and will be removed in a future PyTorch release. Please see https://github.com/pytorch/pytorch/issues/184982 for more information. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/quantized/Quantizer.cpp:116.)
+  w_ih = torch.quantize_per_tensor(
+/Users/doki/Documents/deepseek-harness/default-workspace/.venv/lib/python3.12/site-packages/torch/utils/data/dataloader.py:759: UserWarning: 'pin_memory' argument is set as true but not supported on MPS now, device pinned memory won't be used.
+  super().__init__(loader)
+merchant: 0/70 (0.0%)，不适用 1
+receipt_date: 11/71 (15.5%)，不适用 0
+amount_cents: 0/70 (0.0%)，不适用 1
+exit=0 elapsed=5074s

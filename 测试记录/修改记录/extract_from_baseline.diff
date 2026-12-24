@@ -1,0 +1,375 @@
+--- a/receipt-ledger/extract.py
++++ b/receipt-ledger/extract.py
+@@ -22,9 +22,24 @@
+ #   (\d{1,2})  捕获月份
+ #   (\d{1,2})  捕获日期
+ #   中间的 [-/.年] 和 [-/.月] 是分隔符
+-# 两头的 (?<!\d) 和 (?!\d) 是防止从一串更长的数字里抠出一段当成日期。
+-DATE = re.compile(r"(?<!\d)(20\d{2})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})(?!\d)")
++# 开头用 (?<!\d) 防止从更长的数字中间抠出日期。OCR 常把“日”识别成 8，
++# 或在日期后紧跟时刻；因此允许两位日期后多一个 8，并用前瞻接受紧跟的时刻，
++# 而不是用 (?!\d) 把这类日期整行丢掉。
++DATE = re.compile(
++    r"(?<!\d)(20\d{2})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})(?:8)?"
++    r"(?=(?:\s*(?:[01]?\d|2[0-3]):|$|\D))"
++)
+ 
++# 一些热敏小票把日期和时间连成 14 位数字，例如 20200623162812。
++# 只接受“8 位日期 + 6 位时间”的完整时间戳，避免把普通长编号当成日期。
++COMPACT_TIMESTAMP = re.compile(r"(?<!\d)(20\d{2})(\d{2})(\d{2})\d{6}(?!\d)")
++
++# 少数票据使用两位年份并在同一行紧跟时刻，例如“26.12.13 15;55;38”。
++SHORT_DATE = re.compile(
++    r"(?<!\d)(\d{2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})"
++    r"(?=\s+\d{1,2}[:;]\d{2}[:;]\d{2})"
++)
++
+ # 金额正则：识别 64、1,234、64.9、64.90 这类写法。
+ #   \d{1,3}(?:,\d{3})+  带千分位逗号的整数，例如 1,234
+ #   |\d+                或者普通的纯数字
+@@ -37,7 +52,9 @@
+ # 而「合计」可能就是某个商品的小计。所以先按前面的找，找不到再往后试。
+ LABELS = (
+     "应收金额", "应收", "实付金额", "实收金额", "实付", "实收",
+-    "价税合计", "应付金额", "应付", "合计金额", "总金额", "总计", "合计", "实收总额"
++    "价税合计", "应付金额", "应付", "匠付金额", "立付金额", "立付", "实封金额", "实封",
++    "订单总额", "单据总金额", "实际金额", "自费金额",
++    "合计金额", "总金额", "总计", "合计"
+ )
+ 
+ # 商户名正则，用于「票头没有明确标签」时靠长相猜店名。
+@@ -47,7 +64,21 @@
+     r"[\w·（）() &-]{2,60}(?:店|超市|公司|餐厅|便利|商场|咖啡|药房|药店|奶吧)(?:[（(][^()（）]{1,20}[）)])?$"
+ )
+ 
++# 顶部品牌行（英文店铺名）与分店行分行时的组合规则。
++LATIN_BRAND = re.compile(r"[A-Za-z][A-Za-z0-9 .&'_-]{2,40}")
++BRANCH_NAME = re.compile(r"[\w·（）() &-]{2,60}(?:店|分店|门店)$")
++BRAND_STOPWORDS = {
++    "receipt", "welcome", "thank", "you", "sales", "sale", "pos",
++    "cash", "store", "tel", "no", "invoice", "date", "time",
++}
+ 
++# 普通小票在没有任何总额标签时，可把电子支付明细作为最后的金额回退。
++ELECTRONIC_PAYMENT_TERMS = (
++    "微信支付", "支付宝", "云闪付", "银行卡", "银联", "Apple Pay",
++    "美团支付", "抖音支付",
++)
++
++
+ def cents(value):
+     """把 "64.90" 这样的金额字符串转成整数分，也就是 6490。
+ 
+@@ -104,6 +135,23 @@
+         value = labeled_value(names, ("名称", "销售方名称","销售门店"))
+         if value:
+             return value
++    # OCR 有时丢掉“销售方信息”标题，只留下一个“名称:XXX”行。
++    # 只有一个名称候选时，它通常就是销售方；多个候选时交给上面的
++    # 购买方/销售方分区规则处理，不在这里猜。
++    # 如果整张票明确出现“购买方”，这个回退可能取到购买方名称，宁可留空。
++    if any(re.search(r"购买方|购方|购\s*买", row) for row in rows):
++        return None
++    names = []
++    for row in rows:
++        if re.search(r"项目|商品|规格|税率", row):
++            continue
++        match = re.search(r"名\s*称\s*[:：]\s*(.+)", row)
++        if match:
++            value = match.group(1).strip()
++            if value:
++                names.append(value)
++    if len(names) == 1:
++        return names[0]
+     return None
+ 
+ 
+@@ -116,6 +164,74 @@
+     return CURRENCY_PREFIX.sub("", value.strip(), count=1)
+ 
+ 
++def compact_amount_text(value):
++    """去掉 OCR 在数字和千分位/小数点之间插入的空白。"""
++    value = re.sub(r"\s*([.,])\s*", r"\1", value)
++    # 12,00 多为小数点被识别成逗号；千分位逗号后面正常应有 3 位。
++    return re.sub(r"(?<=\d),(?=\d{2}(?!\d))", ".", value)
++
++
++def parse_amount_line(text):
++    """读取一个只放金额的行，允许前面有货币符号、后面有“元”。"""
++    cleaned = compact_amount_text(text.strip())
++    cleaned = re.sub(r"^[^\d]+", "", cleaned)
++    cleaned = re.sub(r"[\s元圆整]+$", "", cleaned)
++    match = MONEY.fullmatch(cleaned)
++    if not match:
++        return None
++    try:
++        return cents(match.group())
++    except ValueError:
++        return None
++
++
++def electronic_payment_amount(rows):
++    """没有总额标签时，用唯一的电子支付明细作为金额回退。
++
++    现金可能只是付款方式（还可能找零），因此不在这里使用。多个支付方式
++    或多个不同金额时不猜，交给用户补录。
++    """
++    found = {}
++    for index, row in enumerate(rows):
++        for term in ELECTRONIC_PAYMENT_TERMS:
++            if term not in row:
++                continue
++            tail = compact_amount_text(row.split(term, 1)[1])
++            match = MONEY.search(tail)
++            value = None
++            if match:
++                try:
++                    value = cents(match.group())
++                except ValueError:
++                    value = None
++            if value is None:
++                for next_row in rows[index + 1:index + 3]:
++                    value = parse_amount_line(next_row)
++                    if value is not None:
++                        break
++            if value is not None and value > 0:
++                found.setdefault(term, set()).add(value)
++    if len(found) == 1:
++        values = next(iter(found.values()))
++        if len(values) == 1:
++            return next(iter(values))
++    return None
++
++
++def combined_branch_brand(rows):
++    """把上下相邻的英文品牌行和分店行组合成“品牌（分店）”。"""
++    for index in range(min(len(rows) - 1, 4)):
++        for branch, brand in ((rows[index], rows[index + 1]), (rows[index + 1], rows[index])):
++            if not (BRANCH_NAME.fullmatch(branch) and LATIN_BRAND.fullmatch(brand)):
++                continue
++            brand = brand.strip()
++            words = brand.casefold().split()
++            if brand.casefold() in BRAND_STOPWORDS or (words and words[0] in BRAND_STOPWORDS):
++                continue
++            return f"{brand}（{branch.strip()}）"
++    return None
++
++
+ def payment_fields(rows):
+     """读取支付详情页上的支出金额和交易对象。"""
+     merchant = labeled_value(rows, ("商户全称", "商户名称", "收款方", "交易对方", "对方账户"))
+@@ -162,21 +278,38 @@
+     # 这对 OCR 结果特别有用；顺便去掉首尾空白、扔掉空行。
+     rows = [unicodedata.normalize("NFKC", line).strip() for line in lines if line.strip()]
+ 
+-    invoice = any(re.search(r"(?:发票号码|电子发票|增值税(?:专用|普通)?发票|价税合计)", row) for row in rows)
+-    payment = not invoice and any(
+-        re.match(r"^(?:支付成功|付款成功|支付详情|账单详情|交易详情|付款详情|支付时间|付款时间|支付方式|付款方式)", row)
++    # “电子发票/普通发票”字样也可能出现在小票底部的“如需电子发票……”说明里，
++    # 因此只在票头几行用这个标题判断；全票范围只认“发票号码/增值税/价税合计”
++    # 这类更强的发票标志。
++    invoice = any(
++        re.search(r"(?:发票号码|增值税(?:专用|普通)?发票|价税合计|价税合[计汁升]|份税合[计汁升])", row)
+         for row in rows
++    ) or any(
++        re.search(r"(?:电子发票|电子发|普.{0,2}发票)", row)
++        for row in rows[:4]
+     )
++    # 支付详情截图通常有明确的页面标题。普通小票也会出现“支付方式/支付时间”
++    # 字段，不能只凭这些字段就把整张票当作支付截图。
++    payment = not invoice and (
++        any(re.match(r"^(?:支付成功|付款成功|支付详情|账单详情|交易详情|付款详情)", row) for row in rows)
++        or any(re.match(r"^(?:支付时间|付款时间|支付方式|付款方式)", row) for row in rows[:3])
++    )
+ 
+     # ---------- 找金额 ----------
+     amount = None  # 找不到就保持 None，界面上金额栏留空
++    zero_amount = None
+     # 外层循环标签、内层循环文字行——注意这个顺序：
+     # 意思是「先找最可信的标签」，标签的优先级比它在纸上出现的位置更重要。
+     for label in (("价税合计",) if invoice else LABELS):
+         for index, row in enumerate(rows):  # enumerate 顺便拿到行号，方便看下一行
+-            # 这一行没有这个标签，或者明显是「小计」「优惠合计」，跳过
++            # 这一行没有这个标签，或者明显是「小计」「优惠合计」「商品合计」，
++            # 跳过；数量总计不是金额，也不采用。
+             if label not in row or "小计" in row or "优惠合计" in row:
+                 continue
++            if "数量总计" in row or "数量合计" in row:
++                continue
++            if label == "合计" and "商品合计" in row:
++                continue
+ 
+             # 只取标签后面的内容，例如「应收金额:64.90」→「:64.90」
+             tail = row.split(label, 1)[1]
+@@ -197,30 +330,108 @@
+                 if "小写" in tail:
+                     tail = tail.split("小写", 1)[1].lstrip(" )")
+             prefix = r"^[\s:金额翕￥¥半]*" if invoice else r"^[\s:金额翕￥¥]*"
+-            tail = strip_currency(re.sub(prefix, "", tail))
++            tail = compact_amount_text(strip_currency(re.sub(prefix, "", tail)))
+ 
+-            match = MONEY.match(tail)
+-            # 同一行没有数字时，检查 OCR 拆出的后一行。
+-            if not match and amount_index + 1 < len(rows):
+-                following = strip_currency(re.sub(prefix, "", rows[amount_index + 1]))
+-                match = MONEY.fullmatch(following)
++            match = MONEY.search(tail)
++            if invoice:
++                # 同一行没有数字时，检查 OCR 拆出的后一行。
++                if not match and amount_index + 1 < len(rows):
++                    following = compact_amount_text(
++                        strip_currency(re.sub(prefix, "", rows[amount_index + 1]))
++                    )
++                    match = MONEY.fullmatch(following)
++                if not match:
++                    continue
++                try:
++                    amount = cents(match.group())
++                except ValueError:
++                    continue
++                break
+ 
++            # 普通小票：优先取正数；若当前标签下一行是 0.00，而再下一行
++            # 有正数（如“应收 0.00”后紧跟“353.00”），继续寻找正数。
++            candidate = None
+             if match:
+                 try:
+-                    amount = cents(match.group())
++                    candidate = cents(match.group())
+                 except ValueError:
+-                    # 转不成合法金额就换下一种情况继续找
++                    candidate = None
++            if candidate is None or candidate == 0:
++                for next_row in rows[amount_index + 1:amount_index + 3]:
++                    next_value = parse_amount_line(next_row)
++                    if next_value is None:
++                        # 标签行后面应紧跟金额；遇到商品名/下一个字段时停止，
++                        # 不能越过标题继续把商品数量当成金额。
++                        break
++                    if next_value > 0:
++                        candidate = next_value
++                        break
++                    if candidate is None:
++                        candidate = next_value
++            if (candidate is None or candidate == 0) and amount_index > 0:
++                next_value = (
++                    parse_amount_line(rows[amount_index + 1])
++                    if amount_index + 1 < len(rows)
++                    else None
++                )
++                if next_value == 0:
++                    previous = parse_amount_line(rows[amount_index - 1])
++                    if previous is not None and previous > 0:
++                        # 右对齐的金额列有时会被 OCR 读成“金额在标签上一行”，
++                        # 例如“13.20 / 应收总额: / 0.00”；下一行是 0.00 且上一行
++                        # 是正金额时采用上一行。
++                        candidate = previous
++            if candidate is not None:
++                if candidate == 0:
++                    if zero_amount is None:
++                        zero_amount = 0
+                     continue
+-                break  # 这个标签下已经找到了，不用再看后面的行
++                amount = candidate
++                break
+         if amount is not None:
+             break  # 标签按优先级排的，找到就收工
+ 
++    # 电子发票的“价税合计(大写) / (小写) ¥113.00”常被 OCR 拆成多行，
++    # 货币符号也经常变成“垩、堇、兰、#”等字符。主循环按“价税合计”标签
++    # 找金额时可能完全找不到标签，因此再扫描“小写”标记及其后一行。
++    if invoice and amount is None:
++        for index, row in enumerate(rows):
++            marker = re.search(r"小\s*(?:写|丐|\))", row) or re.match(
++                r"^\s*\(?\s*写\s*\)?", row
++            )
++            if not marker:
++                continue
++            candidates = [row[marker.end():]]
++            candidates.extend(rows[index + 1:index + 3])
++            for position, candidate in enumerate(candidates):
++                # 后续行必须像金额（含小数点），避免把日期、编号当成金额。
++                if position and "." not in candidate:
++                    continue
++                match = MONEY.search(candidate)
++                if not match:
++                    continue
++                try:
++                    amount = cents(match.group())
++                except ValueError:
++                    continue
++                break
++            if amount is not None:
++                break
++
++    if not invoice and amount is None:
++        # 没有可用的总额标签时，用唯一的电子支付明细金额回退；如果所有
++        # 标签都只给出 0.00，再保留 0.00，交给用户核对。
++        amount = electronic_payment_amount(rows)
++        if amount is None and zero_amount is not None:
++            amount = zero_amount
++
+     # ---------- 找日期 ----------
+     receipt_date = None
+     # 先把带「交易日期」「开票日期」这类字样的行排到最前面，
+     # 这样优先用明确的日期，而不是随便抓到的第一个日期。
+     # 原理：sorted 的 key 为 False 的排前面，所以「含关键字 → False → 排前面」。
+-    date_labels = ("交易日期", "交易时间", "开票日期", "购买日期")
++    date_labels = ("交易日期", "交易时间", "开票日期", "购买日期",
++                   "打印时间", "下单时间", "结账时间")
+     if invoice:
+         date_labels = ("开票日期",)
+     elif payment:
+@@ -232,11 +443,17 @@
+     ordered_rows = [explicit_date] if explicit_date else []
+     ordered_rows += sorted(rows, key=lambda row: not any(label in row for label in date_labels))
+     for row in ordered_rows:
+-        match = DATE.search(row)
+-        if match:
++        match = DATE.search(row) or COMPACT_TIMESTAMP.search(row)
++        parts = tuple(map(int, match.groups())) if match else None
++        if parts is None:
++            match = SHORT_DATE.search(row)
++            if match:
++                year, month, day = map(int, match.groups())
++                parts = (year + (2000 if year < 70 else 1900), month, day)
++        if parts is not None:
+             try:
+                 # groups() 给出 (年, 月, 日) 三个字符串，转成整数后拼成 2024-03-05
+-                receipt_date = date(*map(int, match.groups())).isoformat()
++                receipt_date = date(*parts).isoformat()
+                 break
+             except ValueError:
+                 # 例如「2024-13-45」这种不存在的日期，跳过接着找
+@@ -249,7 +466,10 @@
+     merchant = None
+     for index, row in enumerate(rows):
+         # 写法 1a：标签和店名在同一行
+-        match = re.search(r"(?:销售方名称|销售方|商户名称|商户|店名)\s*[:：]\s*(.+)", row)
++        match = re.search(
++            r"(?:销售方名称|销售方|商户名称|商户|店铺名称|店铺|门店名称|餐厅名称|店名)\s*[:：;；]\s*(.+)",
++            row,
++        )
+         if match:
+             merchant = match.group(1).strip()
+             break
+@@ -263,6 +483,9 @@
+         if merchant:
+             break
+ 
++    if merchant is None and not invoice and not payment:
++        merchant = combined_branch_brand(rows)
++
+     # 写法 2：票头猜店名。只在前 8 行里找，因为店名一般印在最上面。
+     if merchant is None:
+         for row in rows[:8]:
+@@ -281,7 +504,7 @@
+                 break
+ 
+     if invoice:
+-        merchant = invoice_merchant(rows)
++        merchant = invoice_merchant(rows) or merchant
+     elif payment:
+         amount, merchant = payment_fields(rows)
+     return {"amount_cents": amount, "receipt_date": receipt_date, "merchant": merchant}

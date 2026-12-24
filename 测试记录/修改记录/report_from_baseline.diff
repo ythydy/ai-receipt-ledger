@@ -1,0 +1,38 @@
+--- a/receipt-report/report.typ
++++ b/receipt-report/report.typ
+@@ -101,14 +101,13 @@
+ 
+ == 运行结果及验证
+ 
+-= *Chapter 4*: 测试数据及结果
+-== test 1
+-== test 2
+-== test 3
++运行命令、依赖和模型配置验证通过；完整测试环境、字段准确率和自动化测试记录见 Chapter 5。
+ 
+-= *Chapter 5*: 调试记录与问题复盘
+-= *Chapter 6*: 总结与心得
++#include "测试章节.typ"
+ 
++= *Chapter 6*: 调试记录与问题复盘
++= *Chapter 7*: 总结与心得
++
+ = *Appendix 1*: 小组分工与参考资料
+ #align(image("分工.pdf"))
+ 
+@@ -130,12 +129,12 @@
+ #snippet("code/ocr.py", 40, 46)
+ 
+ == 普通小票票头解析
+-#snippet("code/extract.py", 262, 276)
++#snippet("code/extract.py", 489, 504)
+ 
+ == 按实际填写的条件查询历史
+-#snippet("code/api.py", 227, 232)
++#snippet("code/api.py", 241, 256)
+ 
+ == 按币种计算月度总额
+-#snippet("code/api.py", 249, 255)
++#snippet("code/api.py", 260, 274)
+ 
+ = *Declaration*
