@@ -37,7 +37,9 @@ MONEY = re.compile(r"(?<![\d.,-])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?(?![\d.
 # 而「合计」可能就是某个商品的小计。所以先按前面的找，找不到再往后试。
 LABELS = (
     "应收金额", "应收", "实付金额", "实收金额", "实付", "实收",
-    "价税合计", "应付金额", "应付", "合计金额", "总金额", "总计", "合计", "实收总额"
+    "订单总额", "单据总金额", "实际金额", "自费金额", "匠付金额",
+    "立付金额", "立付", "实封金额", "实封", "实收总额",
+    "价税合计", "应付金额", "应付", "合计金额", "总金额", "总计", "合计"
 )
 
 # 商户名正则，用于「票头没有明确标签」时靠长相猜店名。
@@ -121,6 +123,11 @@ def invoice_merchant(rows):
         value = labeled_value(names, ("名称", "销售方名称","销售门店"))
         if value:
             return value
+    if not re.search(r"购\s*买\s*方", "".join(rows)):
+        candidates = [match.group(1).strip() for row in rows
+                      if (match := re.match(r"^名称\s*[:;]\s*(.+)$", row))]
+        if len(candidates) == 1:
+            return candidates[0]
     return None
 
 
@@ -155,7 +162,7 @@ def payment_fields(rows):
     for index, value in enumerate([explicit, *rows[:8]]):
         if not value:
             continue
-        value = value.replace("−", "-")
+        value = normalized_money(value.replace("−", "-"))
         signed = value.startswith("-")
         value = value.lstrip("- ").strip() if signed else value
         normalized = strip_currency(value)
@@ -179,6 +186,95 @@ def payment_fields(rows):
     return amount, merchant
 
 
+SMALL = re.compile(r"\(?\s*(?:小\s*(?:写|丐)?|写)\s*\)")
+ELECTRONIC = re.compile(r"^(?:微信支付|微信|支付宝|银联|银行卡|云闪付|电子支付|刷卡)\s*[:;]?\s*(.*)$")
+
+
+def normalized_money(value):
+    value = re.sub(r"(?<=\d)\s*\.\s*(?=\d)", ".", value)
+    return re.sub(r"(?<=\d),(?=\d{2}(?!\d))", ".", value)
+
+
+def money_value(value, *, standalone=False):
+    value = normalized_money(value)
+    if standalone:
+        value = re.sub(r"^[\s:;*#垩堇兰半]+|[元圆整\s]+$", "", value)
+        value = strip_currency(value)
+    match = MONEY.fullmatch(value) if standalone else MONEY.search(value)
+    if not match:
+        return None
+    try:
+        return cents(match.group())
+    except ValueError:
+        return None
+
+
+def invoice_tail(rows, index, tail):
+    for position in range(index, min(index + 4, len(rows))):
+        value = tail if position == index else rows[position]
+        marker = SMALL.search(value) or re.search(r"小写|小丐", value)
+        if marker:
+            return position, value[marker.end():]
+        if position == index and "大写" not in value and MONEY.search(normalized_money(value)):
+            return position, value
+    return index, "" if "大写" in tail else tail
+
+
+def total_amount(rows, invoice):
+    zero = None
+    for label in (("价税合计",) if invoice else LABELS):
+        for index, row in enumerate(rows):
+            if label not in row or re.search(r"小计|优惠合计|数量\s*总计|数量\s*合计|商品\s*合计", row):
+                continue
+            tail = row.split(label, 1)[1]
+            tail = re.split(r"现金|找零|找赎|实付|实收|应付|应收|优惠", tail, maxsplit=1)[0]
+            position = index
+            if invoice:
+                position, tail = invoice_tail(rows, index, tail)
+            amount = money_value(tail)
+            if amount is None and position + 1 < len(rows):
+                following = rows[position + 1]
+                amount = money_value(following, standalone=True)
+                if amount == 0 and index and not invoice:
+                    previous = money_value(rows[index - 1], standalone=True)
+                    if previous:
+                        amount = previous
+            if amount:
+                return amount
+            if amount == 0:
+                zero = 0
+    if not invoice:
+        payments = [match.group(1) for row in rows if (match := ELECTRONIC.match(row))]
+        if len(payments) == 1:
+            return money_value(payments[0], standalone=True) or zero
+    return zero
+
+
+def extract_date(rows, invoice, payment):
+    labels = ("交易日期", "交易时间", "开票日期", "购买日期", "打印时间", "下单时间", "结账时间")
+    if invoice:
+        labels = ("开票日期",)
+    elif payment:
+        labels = ("支付时间", "付款时间", "交易时间", "交易日期", "支付日期")
+    explicit = labeled_value(rows, labels, allow_time=True)
+    ordered = ([explicit] if explicit else []) + sorted(
+        rows, key=lambda row: not any(label in row for label in labels)
+    )
+    for value in ordered:
+        value = re.sub(r"(月\s*\d{1,2})8(?!\d)", r"\1日", value)
+        value = re.sub(r"(?<=\d)(?=\d{2}[:;]\d{2}(?:[:;. ]\d{2})?$)", " ", value)
+        compact = re.search(r"(?<!\d)(20\d{2})(\d{2})(\d{2})(?:[01]\d|2[0-3])[0-5]\d[0-5]\d(?!\d)", value)
+        short = re.search(r"(?<!\d)(\d{2})[./-](\d{1,2})[./-](\d{1,2})\s+\d{1,2}[:;]\d{2}", value)
+        match = DATE.search(value) or compact or short
+        if match:
+            year, month, day = map(int, match.groups())
+            try:
+                return date(year + 2000 if year < 100 else year, month, day).isoformat()
+            except ValueError:
+                continue
+    return None
+
+
 def extract(lines):
     """从 OCR 的文本行里提取金额、日期、商户，返回一个字典。
 
@@ -189,85 +285,14 @@ def extract(lines):
     # 这对 OCR 结果特别有用；顺便去掉首尾空白、扔掉空行。
     rows = [unicodedata.normalize("NFKC", line).strip() for line in lines if line.strip()]
 
-    invoice = any(re.search(r"(?:发票号码|电子发票|增值税(?:专用|普通)?发票|价税合计)", row) for row in rows)
-    payment = not invoice and any(
-        re.match(r"^(?:支付成功|付款成功|支付详情|账单详情|交易详情|付款详情|支付时间|付款时间|支付方式|付款方式)", row)
-        for row in rows
+    invoice = any(re.search(r"(?:发票号码|电子发票|增值税(?:专用|普通)?发票|价税合计)", row.replace("获取电子发票", "")) for row in rows)
+    payment = not invoice and (
+        any(re.fullmatch(r"支付成功|付款成功|支付详情|账单详情|交易详情|付款详情", row)
+            for row in rows)
+        or any(re.match(r"^(?:支付时间|付款时间|支付方式|付款方式)", row) for row in rows[:3])
     )
-
-    # ---------- 找金额 ----------
-    amount = None  # 找不到就保持 None，界面上金额栏留空
-    # 外层循环标签、内层循环文字行——注意这个顺序：
-    # 意思是「先找最可信的标签」，标签的优先级比它在纸上出现的位置更重要。
-    for label in (("价税合计",) if invoice else LABELS):
-        for index, row in enumerate(rows):  # enumerate 顺便拿到行号，方便看下一行
-            # 这一行没有这个标签，或者明显是「小计」「优惠合计」，跳过
-            if label not in row or "小计" in row or "优惠合计" in row:
-                continue
-
-            # 只取标签后面的内容，例如「应收金额:64.90」→「:64.90」
-            tail = row.split(label, 1)[1]
-            # 同一行后面如果还有「现金」「找零」之类别的字段，就在那里截断，
-            # 免得把找零的钱也当成总金额
-            tail = re.split(r"现金|找零|找赎|实付|实收|应付|应收|优惠", tail, maxsplit=1)[0]
-            # 去掉开头的冒号、以及「金额」二字和货币符号
-            amount_index = index
-            if invoice:
-                # 易 OCR 可能把「价税合计」「(小写)」「¥113.00」拆成三个框。
-                if (not tail.strip(" :") or "大写" in tail) and "小写" not in tail:
-                    for next_index in range(index + 1, min(index + 4, len(rows))):
-                        if re.match(r"^(?:\(小写\)|小写)", rows[next_index]):
-                            tail, amount_index = rows[next_index], next_index
-                            break
-                if "大写" in tail and "小写" not in tail:
-                    continue
-                if "小写" in tail:
-                    tail = tail.split("小写", 1)[1].lstrip(" )")
-            prefix = r"^[\s:金额翕￥¥半]*" if invoice else r"^[\s:金额翕￥¥]*"
-            tail = strip_currency(re.sub(prefix, "", tail))
-
-            match = MONEY.match(tail)
-            # 同一行没有数字时，检查 OCR 拆出的后一行。
-            if not match and amount_index + 1 < len(rows):
-                following = strip_currency(re.sub(prefix, "", rows[amount_index + 1]))
-                match = MONEY.fullmatch(following)
-
-            if match:
-                try:
-                    amount = cents(match.group())
-                except ValueError:
-                    # 转不成合法金额就换下一种情况继续找
-                    continue
-                break  # 这个标签下已经找到了，不用再看后面的行
-        if amount is not None:
-            break  # 标签按优先级排的，找到就收工
-
-    # ---------- 找日期 ----------
-    receipt_date = None
-    # 先把带「交易日期」「开票日期」这类字样的行排到最前面，
-    # 这样优先用明确的日期，而不是随便抓到的第一个日期。
-    # 原理：sorted 的 key 为 False 的排前面，所以「含关键字 → False → 排前面」。
-    date_labels = ("交易日期", "交易时间", "开票日期", "购买日期")
-    if invoice:
-        date_labels = ("开票日期",)
-    elif payment:
-        date_labels = ("支付时间", "付款时间", "交易时间", "交易日期", "支付日期")
-    explicit_date = labeled_value(rows, date_labels, allow_time=True)
-    if explicit_date:
-        # OCR 可能省略日期与时刻之间的空格，例如 2026-11-2814:45。
-        explicit_date = re.sub(r"\s*(?:[01]\d|2[0-3]):[0-5]\d(?:[:.][0-5]\d)?$", "", explicit_date)
-    ordered_rows = [explicit_date] if explicit_date else []
-    ordered_rows += sorted(rows, key=lambda row: not any(label in row for label in date_labels))
-    for row in ordered_rows:
-        match = DATE.search(row)
-        if match:
-            try:
-                # groups() 给出 (年, 月, 日) 三个字符串，转成整数后拼成 2024-03-05
-                receipt_date = date(*map(int, match.groups())).isoformat()
-                break
-            except ValueError:
-                # 例如「2024-13-45」这种不存在的日期，跳过接着找
-                continue
+    amount = total_amount(rows, invoice)
+    receipt_date = extract_date(rows, invoice, payment)
 
     # ---------- 找商户 ----------
     # 小票上的店名有两种常见写法，代码按可信程度先后来判断：
@@ -276,7 +301,7 @@ def extract(lines):
     merchant = None
     for index, row in enumerate(rows):
         # 写法 1a：标签和店名在同一行
-        match = re.search(r"(?:销售方名称|销售方|商户名称|商户|店名)\s*[:：]\s*(.+)", row)
+        match = re.search(r"(?:销售方名称|销售方|商户名称|商户|店铺名称|店铺|门店名称|餐厅名称|店名)\s*[:;]\s*(.+)", row)
         if match:
             merchant = match.group(1).strip()
             break
@@ -292,7 +317,7 @@ def extract(lines):
 
     # 写法 2：票头猜店名。只在前 8 行里找，因为店名一般印在最上面。
     if merchant is None:
-        for row in rows[:8]:
+        for index, row in enumerate(rows[:8]):
             # 遇到「品名/条码/数量/单价」说明已经进到商品明细了，票头结束
             if re.search(r"品名|条码|数量|单价", row):
                 break
@@ -305,6 +330,10 @@ def extract(lines):
                 r"店号|店址|店员|商户编号|欢迎|谢谢|小票", candidate
             ):
                 merchant = candidate
+                if index and candidate.endswith("店") and re.fullmatch(
+                    r"[A-Za-z][A-Za-z &.'-]{1,60}", rows[index - 1]
+                ):
+                    merchant = f"{rows[index - 1]}（{candidate}）"
                 break
 
     if invoice:

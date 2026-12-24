@@ -11,14 +11,22 @@ labels.csv 每行一张票据，列包括 image、merchant、receipt_date、amou
 import argparse
 import csv
 import json
+import sys
+from evaluation import judge, summarize
 from pathlib import Path
 
 from api import validate_image
 from extract import extract
 from ocr import recognize
 
-# 评估的三个字段；参考值为空的行视为「不适用」，不计入该字段分母
-FIELDS = ("merchant", "receipt_date", "amount_cents")
+def preload(samples, base):
+    images = []
+    for sample in samples:
+        try:
+            images.append(((base / sample["image"]).read_bytes(), None))
+        except OSError as exc:
+            images.append((None, str(exc)))
+    return images
 
 
 def main():
@@ -33,38 +41,27 @@ def main():
     # 样本要求：至少 20 张，且图片互不重复
     if len(samples) < 20 or len({row["image"] for row in samples}) != len(samples):
         parser.error("需要至少 20 张不同图片，每张图片一行")
-    counts = dict.fromkeys(FIELDS, 0)    # 每个字段的有效样本数
-    correct = dict.fromkeys(FIELDS, 0)   # 每个字段的完全匹配数
-    # 用 "x" 模式打开，防止误覆盖已有的结果文件
+    results = []
     with args.result.open("x", encoding="utf-8") as output:
-        for sample in samples:
-            error = None
-            lines = []
-            try:
-                # 走和线上上传接口相同的图片预处理流程
-                _, image = validate_image((args.labels.parent / sample["image"]).read_bytes())
-                lines = recognize(image)
-                predicted = extract(lines)
-            except Exception as exc:
-                # 单张失败不影响整体评估，错误信息写进 JSONL；预测为空，计入分母
-                predicted, error = {}, str(exc)
-            judgments = {}
-            for field in FIELDS:
-                expected = sample[field].strip()
-                if not expected:
-                    judgments[field] = None   # 参考值缺失 → 不适用
-                    continue
-                actual = predicted.get(field)
-                matched = expected == str(actual).strip() if actual is not None else False
-                judgments[field] = matched
-                counts[field] += 1
-                correct[field] += matched
-            output.write(json.dumps(dict(reference=sample, ocr_lines=lines, predicted=predicted,
-                                         judgments=judgments, error=error), ensure_ascii=False) + "\n")
-    # 打印汇总：例如 merchant: 17/20 (85.0%)，不适用 0
-    for field in FIELDS:
-        score = f"{correct[field] / counts[field]:.1%}" if counts[field] else "不可计算"
-        print(f"{field}: {correct[field]}/{counts[field]} ({score})，不适用 {len(samples) - counts[field]}")
+        images = preload(samples, args.labels.parent)
+        for index, (sample, (data, error)) in enumerate(zip(samples, images), 1):
+            lines, predicted = [], {}
+            if data is not None:
+                try:
+                    _, image = validate_image(data)
+                    lines = recognize(image)
+                    predicted = extract(lines)
+                except Exception as exc:
+                    error = str(exc)
+            row = dict(reference=sample, ocr_lines=lines, predicted=predicted,
+                       judgments=judge(sample, predicted), error=error)
+            results.append(row)
+            output.write(json.dumps(row, ensure_ascii=False) + "\n")
+            output.flush()
+            print(f"[{index}/{len(samples)}] {sample['image']}", file=sys.stderr, flush=True)
+    for field, metrics in summarize(results).items():
+        score = f"{metrics['accuracy']:.1%}" if metrics["valid"] else "不可计算"
+        print(f"{field}: {metrics['correct']}/{metrics['valid']} ({score})，不适用 {metrics['excluded']}")
 
 
 if __name__ == "__main__":

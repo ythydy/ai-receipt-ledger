@@ -39,6 +39,19 @@ Windows 虚拟环境激活命令为 `.venv\Scripts\activate`。如遇 PyTorch �
 
 ## 测试与评估
 
+[测试记录](测试记录/测试记录.md)记载了 71 张票据的评估结果。修复后的严格商户匹配为 19/70，日期为 49/71，金额为 60/70，三字段全对为 15/69。上述数字来自原测试记录。复算时使用新的输出文件名。
+
+```bash
+cd receipt-ledger
+python -m unittest -v
+python evaluate.py ../测试记录/labels.csv ../测试记录/新一次评估.jsonl
+python analyze_eval.py ../测试记录/新一次评估.jsonl --annotations ../不含隐私的示例数据/标注表/票据标注表.csv --out ../测试记录/新一次分析
+python recompute_eval.py ../测试记录/新一次评估.jsonl ../测试记录/复算.jsonl
+```
+
+分析目录包含 summary.json、groups.csv、samples.csv 和 failures.csv。复算脚本使用原始 OCR 文本，无需重新加载识别模型。
+
+
 ```bash
 python -m unittest -v
 ```
@@ -55,7 +68,7 @@ python evaluate.py samples/labels.csv results.jsonl
 
 ### 本次验证记录
 
-在 Apple Silicon macOS、Python 3.11 环境中，接口自动化测试通过。一张合成小票通过真实 EasyOCR 得到「星河便利店、2026-11-28、25.50 元」。在 Streamlit 历史页改为 24.50 元后，2026 年 11 月汇总显示 ¥24.50。课程要求的至少 20 张不同票据仍需收集、标注及评估。
+在 Apple Silicon macOS、Python 3.11 环境中，接口自动化测试通过。一张合成小票通过真实 EasyOCR 得到「星河便利店、2026-11-28、25.50 元」。在 Streamlit 历史页改为 24.50 元后，2026 年 11 月汇总显示 ¥24.50。标准测试集包含 71 张脱敏票据，详见测试记录。
 
 ## 电子发票与支付详情截图
 

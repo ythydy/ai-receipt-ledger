@@ -38,6 +38,7 @@ def reader():
 
 
 def recognize_with_confidence(image):
+    """返回文字行和 EasyOCR 文本框平均置信度。"""
     with _lock:
         results = reader().readtext(image, detail=1)
     lines = [text for _, text, _ in results]
